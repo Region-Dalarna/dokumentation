@@ -286,6 +286,7 @@ De vardagliga GitHub-sysslorna du annars gör via kommandoraden eller RStudios G
 | Se vad som ändrats lokalt, innan du committar | `rddeploy::github_status_filer_lokalt_repo("dokumentation")` |
 | Committa och pusha dina ändringar | `rddeploy::github_commit_push("dokumentation")` |
 | Hämta hem andras ändringar | `rddeploy::github_pull_lokalt_repo_fran_github("dokumentation")` |
+| Reda ut en push som avvisats ("fetch first") | `rddeploy::github_synka("dokumentation")` |
 | Lösa en konflikt efter en pull/commit | `rddeploy::github_los_konflikt("dokumentation")` |
 | Backa en commit, eller till en äldre commit | `rddeploy::github_backa_commit("dokumentation")` |
 | Klona ett repo du inte har lokalt än | `rddeploy::github_lagg_till_repo_fran_github("dokumentation")` |
@@ -357,6 +358,8 @@ rddeploy::github_commit_push("dokumentation")
 # → "Ändrade filer: rdpaket.qmd"
 ```
 
+Avvisas pushen för att någon annan hunnit pusha under tiden körs [`github_synka()`](#github-synka) automatiskt en gång, och pushen görs sedan om — du behöver inte göra något själv. Stannar det i en konflikt får du besked om hur den löses.
+
 Finns inget att committa gör funktionen ingenting och säger det. Den skyddar dessutom mot att två pushar mot samma repo startas samtidigt — ett andra anrop medan det första kör avbryts med ett tydligt felmeddelande.
 
 #### Hämta hem ändringar: `github_pull_lokalt_repo_fran_github()`
@@ -371,7 +374,53 @@ rddeploy::github_pull_lokalt_repo_fran_github("dokumentation")
 rddeploy::github_pull_lokalt_repo_fran_github("*")
 ```
 
-#### Lös en konflikt: `github_los_konflikt()`
+#### Reda ut en avvisad push: `github_synka()` {#github-synka}
+
+Ibland avvisas en push med ett meddelande som det här (visas t.ex. i RStudios Git-flik):
+
+```
+! [rejected]  HEAD -> main (fetch first)
+error: failed to push some refs to '...'
+```
+
+Det är inget fel i ditt arbete. Det betyder att **GitHub har commits som du inte har lokalt** — oftast för att en kollega pushat sedan du senast hämtade — och att du samtidigt har egna commits som GitHub inte har. Historikerna har gått isär ("divergerat"). Git vägrar då pusha, annars skulle kollegans arbete skrivas över. Först måste de två historikerna föras ihop.
+
+`github_synka()` gör det åt dig, steg för steg:
+
+1. Hämtar det nya från GitHub och visar vad som skiljer: nya commits på GitHub, och dina egna som inte pushats.
+2. Sätter en lokal **backup-tagg** (`backup-fore-synk-<tid>`) så att du alltid kan gå tillbaka.
+3. För ihop historikerna och pushar.
+
+```r
+# Titta först — ändrar ingenting
+rddeploy::github_synka("dokumentation", bara_visa = TRUE)
+
+# Synka och pusha
+rddeploy::github_synka("dokumentation")
+```
+
+Vad som görs beror på läget:
+
+| Läge | Åtgärd |
+|---|---|
+| Lokalt och GitHub är lika | Inget att göra |
+| Bara GitHub har nytt | Hämtar in ändringarna (snabbspolning) |
+| Bara du har nytt | Pushar |
+| Båda har nytt (som i felet ovan) | Lägger dina commits ovanpå de inkommande (`rebase`) och pushar |
+
+Föredrar du att inget skrivs om i dina commits finns `strategi = "merge"`, som i stället skapar en sammanslagningscommit. Med `push = FALSE` synkas bara lokalt.
+
+::: {.callout-note}
+## Säkerhetsnät
+- Funktionen använder **aldrig** `--force` och skriver aldrig över något på GitHub.
+- Har du osparade ändringar stannar den och ändrar ingenting — committa dem först med `github_commit_push()`.
+- Ger en `rebase` en konflikt avbryts den och `merge` provas i stället, så att konflikten kan lösas med [`github_los_konflikt()`](#github-los-konflikt) nedan. Kör sedan `github_commit_push()` för att pusha.
+- Backup-taggen finns bara lokalt. Vill du gå tillbaka: `gert::git_reset_hard("backup-fore-synk-...", repo = ...)`.
+:::
+
+I praktiken behöver du sällan anropa `github_synka()` själv, eftersom `github_commit_push()` gör det automatiskt om pushen avvisas. Funktionen är mest till för när du står med en avvisad push från RStudios Git-flik eller konsolen och vill reda ut den. Mot Analytikernätverket: `github_synka_analytikernatverket("hamta_data")`.
+
+#### Lös en konflikt: `github_los_konflikt()` {#github-los-konflikt}
 
 Körs när t.ex. `github_commit_push()` eller en pull har stannat i en konflikt. Visar vilka filer som krockar och låter dig välja, fil för fil, om du vill behålla den lokala versionen, den inkommande, eller avbryta helt.
 
