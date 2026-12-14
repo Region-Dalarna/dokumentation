@@ -286,6 +286,8 @@ De vardagliga GitHub-sysslorna du annars gör via kommandoraden eller RStudios G
 | Se vad som ändrats lokalt, innan du committar | `rddeploy::github_status_filer_lokalt_repo("dokumentation")` |
 | Committa och pusha dina ändringar | `rddeploy::github_commit_push("dokumentation")` |
 | Hämta hem andras ändringar | `rddeploy::github_pull_lokalt_repo_fran_github("dokumentation")` |
+| Lösa en konflikt efter en pull/commit | `rddeploy::github_los_konflikt("dokumentation")` |
+| Backa en commit, eller till en äldre commit | `rddeploy::github_backa_commit("dokumentation")` |
 | Klona ett repo du inte har lokalt än | `rddeploy::github_lagg_till_repo_fran_github("dokumentation")` |
 
 Allt ovan pekar mot **Region-Dalarna** som standard. Lägg till `_analytikernatverket` på funktionsnamnet för att göra samma sak mot Analytikernätverket.
@@ -368,6 +370,37 @@ rddeploy::github_pull_lokalt_repo_fran_github("dokumentation")
 # ALLA repon i din gh_mapp
 rddeploy::github_pull_lokalt_repo_fran_github("*")
 ```
+
+#### Lös en konflikt: `github_los_konflikt()`
+
+Körs när t.ex. `github_commit_push()` eller en pull har stannat i en konflikt. Visar vilka filer som krockar och låter dig välja, fil för fil, om du vill behålla den lokala versionen, den inkommande, eller avbryta helt.
+
+```r
+rddeploy::github_los_konflikt("dokumentation")
+```
+
+Finns `shiny`, `miniUI`, `diffr` och `DT` installerade öppnas ett gadget-fönster (i RStudios Viewer-flik) med en sida-vid-sida-diff per fil och knapparna **Behåll lokalt** / **Behåll inkommande** / **Avbryt**. Saknas något av paketen faller funktionen tillbaka på enkla textfrågor i konsolen.
+
+::: {.callout-tip}
+## Löser aldrig en konflikt automatiskt
+Du måste alltid bekräfta valet, fil för fil — eller en gång för alla filer med `strategi = "behall_lokalt"`/`"behall_inkommande"`, praktiskt för en ren `renv.lock`-krock där en sida ändå ska vinna rakt av. En tyst konfliktlösning riskerar att kasta bort någons arbete utan att det märks.
+:::
+
+#### Backa en commit: `github_backa_commit()`
+
+Ångrar en commit genom att skapa en **ny** commit som gör ändringen ogjord — aldrig genom att skriva om historiken (ingen `git reset --hard` + force-push, som riskerar att radera commits andra redan har). Utan argument backas bara den senaste commiten:
+
+```r
+rddeploy::github_backa_commit("dokumentation")
+```
+
+Vill du gå längre tillbaka öppnas (om `shiny`, `miniUI`, `diffr` och `DT` finns installerade) ett gadget-fönster med hela commit-historiken att välja ur — du slipper slå upp SHA:n på GitHub. Där väljer du också, för allt som inte redan är den senaste commiten, mellan att bara ångra den valda commitens egna ändringar eller återställa allt till den punkten:
+
+```r
+rddeploy::github_backa_commit("dokumentation", commit = "a1b2c3d", metod = "aterstall_allt_hit")
+```
+
+Ger backningen en konflikt (t.ex. om en nyare commit rör samma rader) lämnas repot i konfliktläge, redo att lösas med `github_los_konflikt()` ovan.
 
 #### Klona ett nytt repo: `github_lagg_till_repo_fran_github()`
 
