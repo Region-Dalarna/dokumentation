@@ -385,6 +385,11 @@ error: failed to push some refs to '...'
 
 Det är inget fel i ditt arbete. Det betyder att **GitHub har commits som du inte har lokalt** — oftast för att en kollega pushat sedan du senast hämtade — och att du samtidigt har egna commits som GitHub inte har. Historikerna har gått isär ("divergerat"). Git vägrar då pusha, annars skulle kollegans arbete skrivas över. Först måste de två historikerna föras ihop.
 
+::: {.callout-important}
+## Divergens är inte samma sak som en konflikt
+Att historikerna skiljer sig åt betyder bara att de behöver vävas ihop — det går oftast automatiskt (t.ex. om ni ändrat olika filer). En **konflikt** uppstår bara om *samma rader* i samma fil har ändrats på olika sätt på båda sidor, så att git inte kan väva ihop dem själv. Uppstår en sådan konflikt när historikerna vävs ihop nedan är det exakt samma sorts konflikt — och löses med exakt samma funktion, [`github_los_konflikt()`](#github-los-konflikt) — som efter en vanlig `git pull` eller en krockande [`github_backa_commit()`](#github-backa-commit).
+:::
+
 `github_synka()` gör det åt dig, steg för steg:
 
 1. Hämtar det nya från GitHub och visar vad som skiljer: nya commits på GitHub, och dina egna som inte pushats.
@@ -428,14 +433,14 @@ Körs när t.ex. `github_commit_push()` eller en pull har stannat i en konflikt.
 rddeploy::github_los_konflikt("dokumentation")
 ```
 
-Finns `shiny`, `miniUI`, `diffr` och `DT` installerade öppnas ett gadget-fönster (i RStudios Viewer-flik) med en sida-vid-sida-diff per fil och knapparna **Behåll lokalt** / **Behåll inkommande** / **Avbryt**. Saknas något av paketen faller funktionen tillbaka på enkla textfrågor i konsolen.
+I en interaktiv session öppnas ett gadget-fönster (i RStudios Viewer-flik) med en sida-vid-sida-diff per fil och knapparna **Behåll lokalt** / **Behåll inkommande** / **Avbryt**. `shiny`, `miniUI`, `diffr` och `DT` installeras numera alltid med `rddeploy`, men i en icke-interaktiv session (t.ex. ett skript) faller funktionen tillbaka på enkla textfrågor i konsolen.
 
 ::: {.callout-tip}
 ## Löser aldrig en konflikt automatiskt
 Du måste alltid bekräfta valet, fil för fil — eller en gång för alla filer med `strategi = "behall_lokalt"`/`"behall_inkommande"`, praktiskt för en ren `renv.lock`-krock där en sida ändå ska vinna rakt av. En tyst konfliktlösning riskerar att kasta bort någons arbete utan att det märks.
 :::
 
-#### Backa en commit: `github_backa_commit()`
+#### Backa en commit: `github_backa_commit()` {#github-backa-commit}
 
 Ångrar en commit genom att skapa en **ny** commit som gör ändringen ogjord — aldrig genom att skriva om historiken (ingen `git reset --hard` + force-push, som riskerar att radera commits andra redan har). Utan argument backas bara den senaste commiten:
 
@@ -443,11 +448,14 @@ Du måste alltid bekräfta valet, fil för fil — eller en gång för alla file
 rddeploy::github_backa_commit("dokumentation")
 ```
 
-Vill du gå längre tillbaka öppnas (om `shiny`, `miniUI`, `diffr` och `DT` finns installerade) ett gadget-fönster med hela commit-historiken att välja ur — du slipper slå upp SHA:n på GitHub. Där väljer du också, för allt som inte redan är den senaste commiten, mellan att bara ångra den valda commitens egna ändringar eller återställa allt till den punkten:
+Vill du gå längre tillbaka öppnas i en interaktiv session ett gadget-fönster med hela commit-historiken att välja ur — du slipper slå upp SHA:n på GitHub. Där väljer du också, för allt som inte redan är den senaste commiten, mellan två sätt:
 
 ```r
 rddeploy::github_backa_commit("dokumentation", commit = "a1b2c3d", metod = "aterstall_allt_hit")
 ```
+
+- **`"angra_endast_denna"`** (standard i gadgetens radioknappar): ångrar bara den valda commitens egna ändringar (`git revert`), rör inget annat.
+- **`"aterstall_allt_hit"`**: återställer filerna till **exakt** det skick de hade **vid** den valda commiten — dess egna ändringar ingår och behålls — och kastar bort allt som kom **efter** den, som en enda ny commit. Det är alltså inte samma sak som att kasta den valda commiten själv; vill du göra det väljer du i stället commiten *före* den i listan.
 
 Ger backningen en konflikt (t.ex. om en nyare commit rör samma rader) lämnas repot i konfliktläge, redo att lösas med `github_los_konflikt()` ovan.
 
