@@ -275,6 +275,98 @@ with_skrapsession(headless = TRUE, {
 
 **Botskydd:** headless-läget avslöjar sig självt via `HeadlessChrome` i user agent-strängen — den vanligaste signalen enkla botskydd tittar på. `headless = FALSE` tar bort den, och `starta_skrapsession(user_agent = "...")` kan sätta en vanlig UA-sträng även i headless-läge. Seriösare skydd (Cloudflare m.fl.) tittar dock på mycket mer (TLS-fingeravtryck, beteendemönster) och går inte att kringgå med enkla knep — leta då efter ett öppet API eller kontakta sajtägaren istället.
 
+# Sidor med komponentbibliotek (Angular, Digi, Qlik): slumpade id:n, dolda kopior och dubbla knappar {#komponentbibliotek}
+
+Sidor som är byggda med Angular, Arbetsförmedlingens Digi-designsystem, Qlik eller liknande komponentbibliotek ser ofta stabila ut men är det inte under huven. Ramverket genererar id:n och klasser som **byts vid varje sidladdning** — till exempel `digi-form-select-tsg38`, Angulars `ng-tns-c4220928838-0`, Stencils `sc-digi-button-h` eller SiteVisions `svid12_19f7cbf6…`. Formulär kan dessutom finnas **två gånger** i sidans DOM (en skrivbords- och en mobilkopia, där den ena är dold), och två knappar kan ha **exakt samma text** och bara skiljas åt av en variantklass (`digi-button--variation-primary` respektive `-secondary`).
+
+Ett skript som spelats in mot en sådan sida och bara litar på `#id` fungerar första gången och går sedan sönder: id:t finns inte längre ("Hittade ingen select-lista som matchar"), eller så träffas den dolda kopian och ingenting händer, utan något felmeddelande alls. Det här avsnittet beskriver tre mönster som gör skripten robusta mot det. Exemplen kräver **skrapa 0.17.0 eller senare**, som har stöd för precis detta (se `NEWS.md` i paketet för hela bakgrunden).
+
+:::{.callout-tip}
+## Börja med diagnostiken
+`visa_kontroller(skrap)` (och `inspektera_kontroller(skrap)` om du vill ha tabellerna) är ett bra första steg på den här typen av sida. Sedan version 0.17.0 markerar de varje kontroll som är **dold** (`[DOLD]`), som har en **dubblett** med samma etikett eller text (`[DUBBLETT]`) eller ett **instabilt id** (`[INSTABILT ID]`), och skriver en sammanfattande varning per kategori. Problemen syns då direkt, i stället för som ett tyst körfel längre fram. Öppna sidan synligt (`headless = FALSE`), ställ den i det läge du vill automatisera (till exempel med en dialog öppen) och kör sedan `visa_kontroller(skrap)`.
+:::
+
+## Mönster 1: använd ett stabilt ankare, inte ett genererat id
+
+Det som är stabilt på en sådan sida är det en människa ser: **etiketten** vid ett fält, **knapptexten**, knappens **variantklass** och sidans **struktur** (till exempel taggnamn som `app-export`). Använd det i stället för `#digi-form-select-tsg38`.
+
+**Formulärfält** hittas via sin synliga etikett:
+
+```r
+valj_i_lista_via_etikett(skrap, "Filformat", "csv")
+textruta_via_etikett(skrap, "Filnamn", "min_tabell")
+kryssruta_via_etikett(skrap, "Ändra anonymiserad data till 0", markerad = FALSE)
+```
+
+Etiketten matchas som en delsträng, utan hänsyn till gemener och versaler. Etiketten hämtas ur `aria-label`, `<label for>`, en omslutande `<label>` eller texten i närmaste komponentomslag (till exempel `digi-form-select`). Funktionerna ger ett tydligt fel med antalet träffar om etiketten inte hittas eller är tvetydig.
+
+**Knappar med samma text** skiljs åt med variantklassen:
+
+```r
+# den sekundära knappen i verktygsraden öppnar exportdialogen ...
+klicka_via_text(skrap, "Ladda ner tabell", synlig = TRUE, klass_innehaller = "variation-secondary")
+
+# ... och den primära i dialogen startar nedladdningen
+hamta_nedladdning(
+  skrap,
+  trigger = function() {
+    klicka_via_text(skrap, "Ladda ner tabell", synlig = TRUE, klass_innehaller = "variation-primary")
+  },
+  nedladdningsmapp = "C:/temp/nedladdningar",
+  monster = "\\.csv$"
+)
+```
+
+`klass_innehaller` tar en delsträng som måste finnas i elementets klass. Finns det fortfarande flera träffar kan du välja vilken med `nr = 2`. För den inspelade `klicka_robust()`-raden finns motsvarande kandidattyp `"text_variant"`.
+
+:::{.callout-note}
+## Inspelningen undviker genererade id:n själv
+Paketet klassificerar internt vanliga ramverksgenererade id- och klassmönster (Digi, Angular, Stencil, SiteVision, React, Material, Ember och UUID-liknande) med `ar_instabil_identifierare()`, och använder aldrig ett sådant id som kandidat. Inspelningsgadgeten genererar därför etikettbaserade rader (`valj_i_lista_via_etikett()` m.fl., med en `# OBS: vald via etikett …`-kommentar) och text-plus-variant-klick i stället för `#id`-rader när ett id är instabilt. Funktionen är intern (`skrapa:::ar_instabil_identifierare()`) men går att utöka med egna mönster via `extra_monster` om en sida har ett ramverk som inte känns igen.
+:::
+
+## Mönster 2: filtrera på synlighet
+
+Många av problemen är egentligen **dolda dubblettkopior**: samma formulär finns två gånger, och en selektor som `app-export select` träffar den första, som kan vara den dolda. Ett val i den ger varken fel eller effekt. Nästan alla klick-, val- och läsfunktioner i paketet har därför en parameter `synlig`:
+
+```r
+klicka_via_text(skrap, "Ladda ner tabell", synlig = TRUE, klass_innehaller = "variation-primary")
+valj_i_lista(skrap, "app-export select", "csv", synlig = TRUE)
+textruta_inmatning(skrap, "app-export input[type=text]", "min_tabell", synlig = TRUE)
+hamta_select_options(skrap, "app-export select", synlig = TRUE)
+```
+
+Med `synlig = TRUE` matchas bara synliga element, och funktionen ger ett **tydligt fel om mer än en synlig kopia ändå finns kvar**, i stället för att tyst träffa fel (dold) kopia. Standardvärdet är `FALSE`, så äldre skript beter sig precis som förut. De etikettbaserade funktionerna (mönster 1) har `synlig = TRUE` som standard.
+
+:::{.callout-tip}
+## Vänta in det som ska synas
+På Angular- och Qlik-sidor ritas innehållet ofta ut i omgångar, och ett sparat urval kan läggas på efter att tabellen först visats. Vänta därför på ett synligt tecken på att sidan är klar innan du klickar, till exempel med `vanta_pa_js()`:
+
+```r
+vanta_pa_js(skrap, "[...document.querySelectorAll('button')].some(b => b.offsetParent !== null && b.innerText.trim() === 'Ladda ner tabell')")
+```
+
+Klickar du för tidigt kan sidan svara med ett felmeddelande i gränssnittet (till exempel "Gör minst ett filterval…") utan att något fel visas i R.
+:::
+
+## Mönster 3: verifiera efter varje val
+
+Att ett anrop inte ger något fel betyder inte att sidan tagit emot värdet. `valj_i_lista()` **läser därför tillbaka `select.value`** efter att `change`- och `input`-händelserna skickats och kontrollerar att listan faktiskt ändrades. Funktionen matchar dessutom både alternativets `value` (till exempel `"csv"`) och dess synliga text (`"CSV"`), skiftlägesokänsligt, och ger ett fel med de giltiga alternativen om inget matchar. Tidigare kunde ett anrop med fel skrivsätt passera tyst.
+
+Gör gärna motsvarande kontroller själv när ett skript inte verkar ta effekt:
+
+```r
+hamta_select_options(skrap, "app-export select", synlig = TRUE)   # vilka alternativ finns, och vilket value har de?
+visa_kontroller(skrap)                                            # är kontrollen dold, dubblerad eller har ett instabilt id?
+kor_js(skrap, "document.querySelector('app-export select').value")  # vad har listan faktiskt för värde nu?
+```
+
+Hittar du en ny typ av instabilt id eller en dold kopia som skrapa missar: kontrollera först med `visa_kontroller()`, och spara sedan sidans HTML (`kor_js(skrap, "document.querySelector('app-export').outerHTML")`) som underlag för att förbättra paketet.
+
+:::{.callout-note}
+## Headless Chrome på Linux
+Skripten går att köra headless även på Linux (till exempel på en server eller i en container). Ange sökvägen till webbläsaren med miljövariabeln `SKRAP_EDGE_PATH`, till exempel `SKRAP_EDGE_PATH=/usr/bin/google-chrome` (i R: `Sys.setenv(SKRAP_EDGE_PATH = "/usr/bin/google-chrome")`). Webbläsaren behöver inte vara Edge: Chrome fungerar lika bra.
+:::
+
 # Referens: funktionerna i skrapa {#referens}
 
 | Funktion | Gör |
@@ -288,11 +380,12 @@ with_skrapsession(headless = TRUE, {
 | `rensa_webblasardata(skrap)` | Rensar cookies/cache/storage och laddar om sidan — praktiskt när man testar om ett skript flera gånger i samma session. |
 | `visa_kontroller(skrap, max_options)` / `inspektera_kontroller(skrap)` | Skriver ut, respektive returnerar som data.frames, sidans select-listor, klickbara element och inmatningsfält. |
 | `klicka_via_id(skrap, css, ...)` | Klickar via CSS-selektor, direkt via JavaScript. |
-| `klicka_via_text(skrap, text, ...)` | Klickar på det element vars synliga text matchar exakt. |
+| `klicka_via_text(skrap, text, ..., synlig, klass_innehaller, nr)` | Klickar på det element vars synliga text matchar exakt. `synlig = TRUE` hoppar över dolda kopior och `klass_innehaller` skiljer knappar med samma text åt via variantklass, se [Sidor med komponentbibliotek](#komponentbibliotek). |
 | `klicka_via_klass_och_text(skrap, klass, text, tag, ...)` | Som ovan, men matchar klass **och** text tillsammans — för div-baserade "knappar". |
 | `valj_i_lista(skrap, css, value, iframe)` | Sätter värde i en `<select>`-lista och triggar `change`/`input`-event. |
 | `valj_option_utan_event(skrap, css, value, iframe)` | Som ovan, utan att trigga event — reservalternativ om `valj_i_lista()` kraschar på en selektor. |
 | `textruta_inmatning(skrap, css, text, rensa, iframe)` | Fyller i text i ett textfält/textarea och triggar `input`/`change`-event. |
+| `valj_i_lista_via_etikett(skrap, etikett, value, synlig, iframe)` / `textruta_via_etikett(skrap, etikett, text, rensa, synlig, iframe)` / `kryssruta_via_etikett(skrap, etikett, markerad, synlig, iframe)` | Som `valj_i_lista()`, `textruta_inmatning()` och en kryssruta, men fältet hittas via sin synliga etikett i stället för en CSS-selektor. För sidor med slumpade id:n och dolda dubblettkopior (skrapa 0.17.0 eller senare). |
 | `hamta_select_options(skrap, css, iframe)` / `hamta_select_varden(skrap, css, iframe)` | Läser ut `value`/`text`-par ur en select-lista, respektive bara `value`-vektorn. |
 | `hamta_attribut(skrap, css, attribut, iframe)` | Läser ut ett enskilt HTML-attribut från ett element. |
 | `vanta_pa_sidladdning(skrap, grace, timeout, intervall, dom_stabil_tid)` | Väntar in en pågående sidnavigering, och därefter (om aktiverat) att DOM:en blir stabil. Anropas internt av klick-funktionerna när `vanta = TRUE`. |
