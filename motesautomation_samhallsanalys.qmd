@@ -1,0 +1,234 @@
+---
+title: "Automatiska minnesanteckningar och agenda"
+subtitle: "Avstämningsmöte Samhällsanalys – så fungerar det och vad vi kan justera själva"
+listing-description: "Hur det automatiska Power Automate-flödet för minnesanteckningar och agenda till Samhällsanalys avstämningsmöten fungerar: vad som krävs för att det ska starta (kanalmöte, mötestitel, transkribering, agenda- och kalenderkonventioner), var filerna hamnar, och vad vi själva kan justera i mall, prompter, team och mötestider utan att röra flödets logik."
+author: "Samhällsanalys, Region Dalarna"
+date: last-modified
+lang: sv
+format:
+  html:
+    theme: cosmo
+    toc: true
+    toc-location: left
+    toc-depth: 3
+    number-sections: true
+    code-copy: true
+---
+
+# Översikt
+
+Efter varje avstämningsmöte skapas minnesanteckningar och agendan till nästa möte automatiskt. Flödet startar av sig självt när mötesinspelningen sparas, och resultatet hamnar i kanalens Dokument efter några minuter.
+
+1. Mötet hålls som kanalmöte. Transkriberingen startar automatiskt och inspelningen sparas i **Inspelningar**.
+2. Power Automate-flödet startar när inspelningsfilen skapas och hämtar transkriberingen, agendan som mötet utgick från och kalenderdata.
+3. AI-prompten **Minnesanteckningar Samhällsanalys** skriver minnesanteckningarna.
+4. AI-prompten **Custom prompt 2026-10-05 01:14:21** skriver agendan till nästa möte, med datum, tid och plats från kalendern.
+5. Den gamla agendan och de gamla minnesanteckningarna flyttas till **Dokument från tidigare möten**.
+
+En körning kostar ungefär 45 AI Builder-krediter.
+
+## Förutsättningar för att det ska fungera
+
+### Mötet
+
+- **Mötet bokas som kanalmöte** i kanalen *Samhällsanalys (privat)* i teamet *RUF Strategi och Finansiering*. Inspelningen hamnar då i kanalens dokumentbibliotek och inte i någons OneDrive, och vem som helst i kanalen kan hämta den.
+- **Mötet heter exakt "Avstämning Samhällsanalys".** Inspelningsfilen får sitt namn från mötestiteln, och flödet startar bara för filer vars namn innehåller den texten. Titeln används också för att hitta nästa möte i kalendern.
+- **Transkribering är påslagen i mötesalternativen,** så att den startar när mötet startar. Då sparas en inspelning (mp4) med transkriberingen i **Dokument › Inspelningar**. Det räcker med ljud.
+
+### Agendan
+
+- **Agendan som mötet utgår från ligger direkt i Dokument,** inte i en undermapp, och har mötesdatumet sist i filnamnet: `Agenda_Avstamningsmote_Samhallsanalys_ÅÅÅÅ-MM-DD.docx`. Flödet väljer den agenda vars datum ligger närmast mötesdatumet. Hittar det ingen sådan tar det den nyaste agendan.
+- Agendan fylls i av oss under veckan. Flödet skapar bara en nästan tom agenda med uppföljningspunkter, Veckan som gått, Veckan som kommer, datum, tid och plats.
+
+### Kalendern
+
+- **Nästa möte ska finnas i Peters kalender** med titeln "Avstämning Samhällsanalys". Därifrån hämtas datum, tid och plats till nästa agenda. Ligger samma möte dubbelt samma dag, till exempel som lokalbokning och kanalmöte, räknas det som ett möte. Hittas inget möte används samma dag nästa vecka kl. 13.30–15.00 och plats "okänd?".
+- "Veckan som kommer" hämtas ur våra kalendrar för tiden från nästa möte fram till mötet därefter. Är det mer än åtta dagar mellan mötena, till exempel över jul, får varje händelse även ett datum.
+
+### Bra att säga tydligt på mötet
+
+Transkriberingen kan inte avgöra vem som talar, så namn behöver sägas.
+
+| Vill vi att … | Säg till exempel |
+|---|---|
+| ett uppdrag får en ansvarig | "Mats tar det", "Pauline, kan du kolla …" (inte bara "jag tar det") |
+| en punkt följer med till nästa agenda | "Det följer vi upp nästa gång", "lägg det under uppföljning" |
+| något blir ett beslut | "Då bestämmer vi att …", "då kör vi på det" |
+| en frånvarande stryks ur deltagarna | "Jon är inte med i dag" |
+| någon stryks ur nästa agenda | "Peter är inte med på nästa avstämning" |
+| en gäst kommer med som deltagare | "Vi har Anna med oss i dag" |
+
+## Var filerna hamnar
+
+| Fil | Plats |
+|---|---|
+| Inspelning med transkribering (mp4) | Dokument › Inspelningar |
+| `Transkript_Avstamningsmote_Samhallsanalys_ÅÅÅÅ-MM-DD.txt` | Dokument › Transkriberingar |
+| `Minnesanteckningar_Avstamningsmote_Samhallsanalys_ÅÅÅÅ-MM-DD.docx` | Dokument |
+| `Agenda_Avstamningsmote_Samhallsanalys_ÅÅÅÅ-MM-DD.docx` (nästa möte) | Dokument |
+| Tidigare agendor och minnesanteckningar | Dokument › Dokument från tidigare möten |
+| Mallen och instruktionerna | Dokument › Instruktioner |
+| Tillfälliga filer under körningen (raderas automatiskt) | Peters OneDrive › Flodestemp |
+
+Efter en körning ligger det alltså bara två mötesfiler direkt i Dokument: nästa agenda och de senaste minnesanteckningarna.
+
+::: {.callout-note}
+Alla filer direkt i Dokument som har "agenda" eller "minnesanteckningar" i namnet flyttas till arkivet, utom den nyaste av varje sort. Andra filer med de orden i namnet ska därför ligga i en undermapp.
+:::
+
+## Det vi själva kan justera
+
+### Mallen: rubriker, ordning, länkar och utseende
+
+Minnesanteckningarna och agendan använder **samma Word-mall**: `Instruktioner/mall_motesdokument.docx`. Mallen innehåller rubriker, numrering, OneNote-länkar och formatering. Prompterna fyller bara i fälten.
+
+Det finns två sorters fält:
+
+- `{{Namn}}` för en enskild text, till exempel `{{DatumTid}}`, `{{Plats}}`, `{{Gatt_Namn1}}` och `{{Dokumenttyp}}` i titeln.
+- `{{Namn.punkt}}` för en punktlista, till exempel `{{GIS.punkt}}`. Fältet ligger i en tabell med en kolumn, och varje punkt blir en egen rad.
+
+**Mallen ligger i prompterna, inte i SharePoint.** Varje prompt har sin egen kopia, och en ändring i filen i Instruktioner påverkar ingenting förrän filen laddas upp i prompterna igen.
+
+**Så uppdaterar vi mallen:**
+
+1. Ändra `mall_motesdokument.docx` i Instruktioner.
+2. Öppna prompten **Minnesanteckningar Samhällsanalys** (Power Automate › AI hub › Prompter, eller via steget *Run a prompt › Edit* i flödet). Klicka på **Document settings** bredvid utdatatypen *Document (preview)*, ladda upp filen och **spara**.
+3. Gör samma sak för agendaprompten **Custom prompt 2026-10-05 01:14:21**.
+4. Testa båda prompterna i prompteditorn. Det kostar inget. Ger testet fel, ladda upp samma fil en gång till och spara igen. Det är ett känt problem i funktionen.
+
+**Det här kräver ingen ändring i prompterna:**
+
+- ändra rubriktext, formatering, ordning eller OneNote-länkar
+- ändra texten runt fälten, till exempel "Mer information på Onenote:"
+
+**Det här kräver att prompterna ändras också:**
+
+| Ändring | I mallen | I prompterna |
+|---|---|---|
+| Ny rubrik | Kopiera en befintlig rubrik med dess tabell. Ändra rubriken och ge fältet ett nytt namn, till exempel `{{Prognoser.punkt}}`. | **Minnesanteckningar:** lägg till en rad under *Fält*, till exempel `Prognoser: det som sades under rubriken Prognoser.` **Agenda:** lägg till `Prognoser` i listan *Fält som alltid är tomma*. |
+| Ta bort en rubrik | Ta bort rubriken och hela tabellen med fältet, inte bara fälttexten. | Ta bort fältnamnet i båda prompterna. Låter man det stå kvar orsakar det inget fel, men det som skrivs där försvinner. |
+| Rubrik som byter innebörd | Ändra rubriktexten. | Uppdatera beskrivningen under *Fält* i minnesanteckningsprompten, till exempel `Mikrodata = Samverkan mikrodata, Supercross och NMS`. |
+| Fler än fyra personer | Lägg till `{{Gatt_Namn5}}`, `{{Gatt5.punkt}}`, `{{Kommer_Namn5}}` och `{{Kommer5.punkt}}`. | Ändra "1 till 4" till "1 till 5" i båda prompterna. Se även [Teamet](#teamet). |
+
+Fältnamn får inte innehålla mellanslag. Byt inte namn på ett befintligt fält utan att samtidigt ändra namnet i prompterna.
+
+### Prompterna: vad som skrivs
+
+Prompterna innehåller reglerna för innehållet: vad som räknas som beslut, uppdrag och uppföljning, vad som utelämnas, hur namn används och hur agendan byggs. Texten redigeras direkt i prompteditorn och gäller från nästa körning, efter att den har sparats.
+
+Det som oftast behöver justeras:
+
+- **Ordlistan** i minnesanteckningsprompten, under *Vanliga namn och termer*. Lägg till namn och facktermer som transkriberingen ofta hör fel.
+- **Deltagarlistan** i agendaprompten, alltså de som alltid står med i nästa agenda.
+- **Reglerna för beslut, uppdrag och uppföljning,** om anteckningarna blir för pratiga eller missar saker.
+- **Vad som utelämnas,** till exempel personalfrågor och kostnader.
+
+::: {.callout-warning}
+**Rör inte indatafälten i prompttexten.** Det är etiketterna Datum, Transkript, Agenda_pdf, Minnesanteckningar_nya, Agenda och Kalenderdata. Tas en etikett bort och skapas på nytt tappar flödet kopplingen, och fältet blir tomt i steget *Run a prompt*. Lägg i så fall tillbaka kopplingen med uttrycken nedan, via **fx** i fältet.
+:::
+
+| Prompt | Indatafält | Uttryck |
+|---|---|---|
+| Minnesanteckningar | Agenda_pdf | `base64(body('Agenda_pdf'))` |
+| Minnesanteckningar | Transkript | `outputs('Compose_1')` |
+| Minnesanteckningar | Datum | `formatDateTime(triggerBody()?['Created'], 'yyyy-MM-dd')` |
+| Agenda | Datum | `outputs('Nasta_mote_text')` |
+| Agenda | Minnesanteckningar_nya | `base64(body('Minnesanteckningar_pdf'))` |
+| Agenda | Agenda | `base64(body('Agenda_pdf'))` |
+| Agenda | Kalenderdata | `variables('KalenderText')` |
+
+Spara gärna en kopia av prompttexterna i Instruktioner när de ändras. Prompterna följer inte med när flödet exporteras.
+
+### Modell och kostnad
+
+Båda prompterna använder **Standard (GPT Chat Latest)**. Modellen väljs uppe till höger i prompteditorn.
+
+- En körning, alltså ett möte, kostar ungefär **45 AI Builder-krediter**: cirka 26 för minnesanteckningarna och 18 för agendan.
+- Premium-modeller kostar ungefär sju gånger mer per token. Det var en Premium-modell, tillsammans med upprepade körningar, som gav cirka 20 000 krediter hösten 2026.
+- Basic är billigare, men i våra tester blandade den ihop vems punkter som var vems och hittade på innehåll.
+- Förbrukningen syns i **AI hub › Monitor activity** (AI Builder activity), en rad per promptkörning.
+
+### Teamet {#teamet}
+
+När någon slutar eller börjar behöver tre saker uppdateras:
+
+1. **Flödet, steget *Personer*:** namn, e-postadress och `egen` (true bara för den som äger flödet) för var och en vars kalender ska läsas.
+2. **Agendaprompten, *Deltagare*:** de fasta deltagarna med för- och efternamn.
+3. **Minnesanteckningsprompten, ordlistan:** förnamnen.
+
+Blir vi fler än fyra behöver även mallen och prompterna ändras (se tabellen ovan). Kalendrarna läses via flödesägarens Outlook, så de andra behöver ha delat sin kalender med flödesägaren.
+
+### Kalender och mötestider
+
+- **Flyttat möte:** flytta kalenderbokningen. Den läses när föregående möte avslutas. Flyttas mötet efter det: ändra datumet i agendans filnamn och rubrikblock för hand.
+- **Ny mötestitel:** ändra titeln i steget *Filtrera nasta avstamning* (texten `avstämning samhällsanalys`, med små bokstäver) och i triggerns villkor (`Avstämning Samhällsanalys`).
+- **Reservtid när inget möte hittas:** 13.30–15.00 svensk tid, året runt. Den är inställd i stegen *Nasta mote start* (`T13:30:00`) och *Nasta mote slut* (`T15:00:00`).
+
+## Stegen i Power Automate
+
+Flödet heter **Hämta transkript från Avstämningsmöte Samhällsanalys** och ligger i lösningen **Minnesanteckningar** i miljön *Region Dalarna (default)*. De flesta steg ska inte ändras. Kolumnen *Justerbart* visar vad som kan behöva ändras och när.
+
+| Steg | Vad det gör | Justerbart |
+|---|---|---|
+| **When a file is created (properties only)** | Startar flödet när en ny fil skapas i Inspelningar. Ett villkor gör att bara filer med "Avstämning Samhällsanalys" i namnet räknas. | Villkoret, om mötestiteln ändras |
+| Kontrollera befintliga minnesanteckningar, Finns redan | Avslutar körningen om minnesanteckningar för datumet redan finns, för att stoppa dubbelkörningar. | Nej |
+| DriveID, Hamta agenda docx fullpath, Agendor med datum, Agendor avstand, Get file content | Hittar agendan med datum närmast mötet, direkt i Dokument, och hämtar den. | Nej. Förutsätter filnamnsmönstret. |
+| Create file 1, Agenda pdf | Gör om agendan till PDF i Flodestemp, eftersom prompterna läser PDF. | Nej |
+| **Personer** | Listan över vars kalendrar som läses. | **Ja**, när teamet ändras |
+| Initialize variable, Hamta kalendrar | Förbereder kalendertexten och hämtar tillgängliga kalendrar. | Nej |
+| **Filtrera egen kalender** | Väljer flödesägarens egen kalender för att hitta nästa möte. | **Ja**, om flödet byter ägare (e-postadressen) |
+| Hamta nasta avstamning | Hämtar kalenderhändelser 60 dagar framåt. | Sällan. Antalet dagar. |
+| **Filtrera nasta avstamning** | Behåller händelser som heter exakt "Avstämning Samhällsanalys" och ligger efter nu. | **Ja**, om mötestiteln ändras |
+| Nasta mote, Samma dag som nasta, Moten senare dag, Motet darefter | Tar fram nästa möte, slår ihop dubbelbokningar samma dag och hittar mötet därefter. | Nej |
+| Platser nasta, Platser giltiga, Nasta mote plats | Tar fram platsen och rensar bort "Se inbjudan …" och Teams-text. | Nej |
+| Kalenderfonster | Tidsfönstret för Veckan som kommer: från nästa mötes slut till mötet därefter. | Nej |
+| **Nasta mote start / slut** | Start- och sluttid för nästa möte, med reservtid 13.30–15.00 svensk tid om inget hittas. | **Ja**, reservtiden |
+| Nasta mote text | Raden "Datum och tid: … Plats: …" som skickas till agendaprompten. | Nej |
+| Apply to each (Filtrera kalender, Hamta handelser, **Select handelser** …) | Hämtar varje persons kalenderhändelser i fönstret och skriver dem som "Titel (veckodag, plats)". | Formatet på raden, i *Select handelser* |
+| Hamta item ID, Vanta pa transkript, Send an HTTP request to SharePoint, Select, Compose 1 | Väntar på transkriberingen (varje minut, högst en timme), hämtar den och gör om den till ren text. | Sällan. Väntetiden i *Vanta pa transkript*. |
+| Create file | Sparar transkriberingen som text i Transkriberingar. | Filnamn och mapp |
+| **Run a prompt** | Kör minnesanteckningsprompten. | Kopplingen till indatafälten (se tabellen ovan) |
+| Skapa minnesanteckningar | Sparar minnesanteckningarna i Dokument. | Filnamn och mapp. Ändras namnet måste även *Kontrollera befintliga minnesanteckningar* ändras. |
+| Create file 2, Minnesanteckningar pdf | Gör om minnesanteckningarna till PDF för agendaprompten. | Nej |
+| **Run a prompt Ny agenda** | Kör agendaprompten. | Kopplingen till indatafälten |
+| Skapa Ny Agenda | Sparar agendan i Dokument med nästa mötes datum i namnet. | Filnamn och mapp, men behåll datumet sist |
+| Get files … agenda / minnesanteckningar, Agendor/Minnesanteckningar i Dokument, Aldre …, Apply to each gamla … | Flyttar äldre agendor och minnesanteckningar till arkivet. | Arkivmappen, i *Move file* |
+| Ta bort temp agenda / minnesanteckningar | Rensar Flodestemp. | Nej |
+
+## Test och felsökning
+
+### Testflödet
+
+**Minnesanteckningar TEST (manuell)** ligger i samma lösning och kör samma prompter, men startas för hand och sparar allt i **Dokument › Test** med prefixet `TEST_`. Det flyttar inga filer.
+
+Klicka på **Run** och ange:
+
+- **Inspelning:** inspelningsfilens exakta namn i Inspelningar, inklusive `.mp4`
+- **Motesdatum:** `ÅÅÅÅ-MM-DD`
+- **Agendafil:** filnamnet på agendan som mötet utgick från
+
+En testkörning kostar lika mycket som ett riktigt möte. Byt namn på eller ta bort gamla TEST-filer före en ny körning.
+
+Ändringar i prompterna kan testas gratis direkt i prompteditorn: lägg in testdata och klicka på **Test**.
+
+### Om något går fel
+
+Öppna flödets **körhistorik** (Run history) och klicka på körningen. Steget med det röda utropstecknet visar felet. När orsaken är åtgärdad kör **Resubmit** om flödet med samma inspelning.
+
+| Symptom | Trolig orsak |
+|---|---|
+| Ingen körning alls | Mötet spelades inte in eller transkriberades inte, titeln avviker, flödet är avstängt eller en anslutning har gått ut |
+| Körningen stannar i *Vanta pa transkript* | Transkriberingen blev aldrig klar inom en timme |
+| Fel agenda användes | Agendan låg i en undermapp eller saknade datum i filnamnet |
+| Fel datum, tid eller plats i nästa agenda | Kalenderbokningen saknas, har en annan titel eller flyttades efter mötet |
+| Fel i *Run a prompt* | Mallen behöver laddas upp på nytt, eller indatafälten har tappat kopplingen |
+| Oväntat hög kostnad | Någon har bytt till en Premium-modell, eller flödet har körts flera gånger |
+
+## Förvaltning
+
+- **Lösningen *Minnesanteckningar*** innehåller båda flödena och deras anslutningar. Exportera den som *Unmanaged* innan större ändringar, så finns en backup att importera tillbaka.
+- **Prompterna och mallen följer inte med i exporten.** Spara mallen och prompttexterna i Instruktioner.
+- **Flödet körs med Peters anslutningar,** och tillfälliga filer hamnar i Peters OneDrive. Fler i teamet bör därför ha behörighet att underhålla flödet:
+  - **Flödena:** lägg till kollegorna som **medägare** via *Dela* på flödets detaljsida, för både huvudflödet och testflödet. En medägare kan redigera, testa, slå av och på, se körhistoriken och lägga till fler ägare. Flödet fortsätter att köras med Peters anslutningar.
+  - **Prompterna och mallen:** dela även de två prompterna med behörigheten **Co-owner** via *Share* i AI hub › Prompter. Annars kan medägarna se prompterna i flödet men inte ändra texten, modellen eller mallen.
+  - **Om Peter slutar:** byt anslutningarna i lösningens anslutningsreferenser till någon annans, och ändra e-postadressen i *Filtrera egen kalender* och `egen: true` i *Personer*. Flodestemp skapas då i den personens OneDrive.
