@@ -17,12 +17,14 @@ format:
 
 # Översikt
 
-Efter varje avstämningsmöte skapas minnesanteckningar och agendan till nästa möte automatiskt. Flödet startar av sig självt när mötesinspelningen sparas, och resultatet hamnar i kanalens Dokument efter några minuter.
+Efter varje avstämningsmöte skapas minnesanteckningar och agendan till nästa möte automatiskt. Flödet startar av sig självt när transkriberingsfilen sparas, och resultatet hamnar i kanalens Dokument efter några minuter.
 
-1. Mötet hålls som kanalmöte. Transkriberingen startar automatiskt och inspelningen sparas i **Inspelningar**.
-2. Power Automate-flödet startar när inspelningsfilen skapas och hämtar transkriberingen, agendan som mötet utgick från och kalenderdata.
+Allt sker i kanalen **Samhällsanalys (privat)** i teamet **RUF Strategi och Finansiering**. Alla mappar som nämns nedan - Inspelningar, Transkriberingar, Instruktioner och Dokument från tidigare möten - är undermappar under kanalens **Dokument/Filer-flik**, inte någons privata OneDrive. Själva flödena körs i miljön **Region Dalarna (default)** i Power Automate.
+
+1. Mötet hålls som kanalmöte, med enbart transkribering påslagen (vi spelar inte in ljud eller video). Teams sparar ändå automatiskt en fil med transkriberingen i **Inspelningar**.
+2. Power Automate-flödet startar när den filen skapas och hämtar transkriberingen, agendan som mötet utgick från och kalenderdata.
 3. AI-prompten **Minnesanteckningar Samhällsanalys** skriver minnesanteckningarna.
-4. AI-prompten **Custom prompt 2026-10-05 01:14:21** skriver agendan till nästa möte, med datum, tid och plats från kalendern.
+4. AI-prompten **Agenda Samhällsanalys** skriver agendan till nästa möte, med datum, tid och plats från kalendern.
 5. Den gamla agendan och de gamla minnesanteckningarna flyttas till **Dokument från tidigare möten**.
 
 En körning kostar ungefär 45 AI Builder-krediter.
@@ -31,9 +33,9 @@ En körning kostar ungefär 45 AI Builder-krediter.
 
 ### Mötet
 
-- **Mötet bokas som kanalmöte** i kanalen *Samhällsanalys (privat)* i teamet *RUF Strategi och Finansiering*. Inspelningen hamnar då i kanalens dokumentbibliotek och inte i någons OneDrive, och vem som helst i kanalen kan hämta den.
-- **Mötet heter exakt "Avstämning Samhällsanalys".** Inspelningsfilen får sitt namn från mötestiteln, och flödet startar bara för filer vars namn innehåller den texten. Titeln används också för att hitta nästa möte i kalendern.
-- **Transkribering är påslagen i mötesalternativen,** så att den startar när mötet startar. Då sparas en inspelning (mp4) med transkriberingen i **Dokument › Inspelningar**. Det räcker med ljud.
+- **Mötet bokas som kanalmöte** i kanalen *Samhällsanalys (privat)* i teamet *RUF Strategi och Finansiering*. Filen hamnar då i kanalens dokumentbibliotek och inte i någons OneDrive, och vem som helst i kanalen kan hämta den.
+- **Mötet heter exakt "Avstämning Samhällsanalys".** Filen får sitt namn från mötestiteln, och flödet startar bara för filer vars namn innehåller den texten. Titeln används också för att hitta nästa möte i kalendern.
+- **Bara transkribering är påslagen i mötesalternativen** - vi startar ingen separat ljud- eller videoinspelning. Teams sparar ändå automatiskt en fil (mp4) med transkriberingen i **Dokument › Inspelningar**, och det är den filen flödet triggar på.
 
 ### Agendan
 
@@ -93,7 +95,7 @@ Det finns två sorters fält:
 
 1. Ändra `mall_motesdokument.docx` i Instruktioner.
 2. Öppna prompten **Minnesanteckningar Samhällsanalys** (Power Automate › AI hub › Prompter, eller via steget *Run a prompt › Edit* i flödet). Klicka på **Document settings** bredvid utdatatypen *Document (preview)*, ladda upp filen och **spara**.
-3. Gör samma sak för agendaprompten **Custom prompt 2026-10-05 01:14:21**.
+3. Gör samma sak för agendaprompten **Agenda Samhällsanalys**.
 4. Testa båda prompterna i prompteditorn. Det kostar inget. Ger testet fel, ladda upp samma fil en gång till och spara igen. Det är ett känt problem i funktionen.
 
 **Det här kräver ingen ändring i prompterna:**
@@ -137,7 +139,11 @@ Det som oftast behöver justeras:
 | Agenda | Agenda | `base64(body('Agenda_pdf'))` |
 | Agenda | Kalenderdata | `variables('KalenderText')` |
 
-Spara gärna en kopia av prompttexterna i Instruktioner när de ändras. Prompterna följer inte med när flödet exporteras.
+Kopior av prompttexterna sparas i Instruktioner: `prompt_power_automate_minnesanteckningar_samhallsanalys.txt` och `prompt_power_automate_agenda_samhallsanalys.txt`. Uppdatera kopian där när prompttexten ändras i Power Automate - prompterna följer inte med när flödet exporteras.
+
+::: {.callout-note}
+I de sparade textfilerna är indatafälten (se tabellen ovan) markerade med `<<` och `>>`, till exempel `<<Transkript>>` - bara för att skilja ut dem från instruktionstexten. Kopieras texten tillbaka till en prompt i Power Automate måste `<<` och `>>` tas bort och fältet kopplas på vanligt sätt (via **fx**, se uttrycken ovan).
+:::
 
 ### Modell och kostnad
 
