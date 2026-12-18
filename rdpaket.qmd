@@ -37,6 +37,12 @@ remotes::install_github("Region-Dalarna/rdpaket", subdir = "packages/rdverktyg")
 
 Beroende `rd*`-paket installeras automatiskt av `remotes` — behöver du t.ex. `rdgis` installeras `rdpostgres` med på köpet, eftersom `rdgis` bygger på det. Vill du installera allt på en gång, se `install_all.R` i repo-roten.
 
+Verkar en nyss pushad ändring inte slå igenom efter en ominstallation (`remotes` tycker sig redan ha samma version): lägg till `force = TRUE`.
+
+```r
+remotes::install_github("Region-Dalarna/rdpaket", subdir = "packages/rdhamtadata", force = TRUE)
+```
+
 ## Vilket paket gör vad?{#vilket-paket-gor-vad}
 
 | Du vill... | Använd paketet |
