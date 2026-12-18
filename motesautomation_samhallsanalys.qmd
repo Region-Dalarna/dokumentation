@@ -142,7 +142,7 @@ Det som oftast behöver justeras:
 Kopior av prompttexterna sparas i Instruktioner: `prompt_power_automate_minnesanteckningar_samhallsanalys.txt` och `prompt_power_automate_agenda_samhallsanalys.txt`. Uppdatera kopian där när prompttexten ändras i Power Automate - prompterna följer inte med när flödet exporteras.
 
 ::: {.callout-note}
-I de sparade textfilerna är indatafälten (se tabellen ovan) markerade med `<<` och `>>`, till exempel `<<Transkript>>` - bara för att skilja ut dem från instruktionstexten. Kopieras texten tillbaka till en prompt i Power Automate måste `<<` och `>>` tas bort och fältet kopplas på vanligt sätt (via **fx**, se uttrycken ovan).
+I de sparade textfilerna är indatafälten (se tabellen ovan) markerade med `<<` och `>>`, till exempel `<<Transkript>>` - bara för att skilja ut dem från instruktionstexten. Kopieras texten tillbaka till en prompt i Power Automate räcker det inte att ta bort `<<` och `>>` - fältet måste därefter läggas till manuellt igen som indatafält i prompten och kopplas via **fx** (se uttrycken ovan).
 :::
 
 ### Modell och kostnad
