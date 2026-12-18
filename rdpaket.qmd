@@ -105,6 +105,7 @@ Rådata som kräver mer än ett enkelt API-anrop, hämtade i ett enhetligt forma
 
 - **Befolkningsprognoser**: `hamta_befprognos_data()` (från SCB:s befolkningsprognos eller från lokala prognosfiler, t.ex. Profet- och Hallandsmappar), `hamta_befprognos_diff_data()` (förändring mellan start- och slutår) och `hamta_befprognos_riket_inr_utr_scb()` (riket, uppdelat på inrikes/utrikes födda).
 - **Pendling**: `hamta_pendling_rams_bas_scb()` (RAMS/BAS, SCB).
+- **Hitta rätt funktion**: `hamtadata_utforska()` är ett RStudio-tillägg där du söker bland alla `hamta_*()`-funktioner, fyller i parametrar (med samma listrutelogik som [`diagramkatalog_utforska()`](#rddiagramkatalog)), hämtar data och förhandsgranskar resultatet i en tabell, skriver det till Excel eller CSV, eller kopierar koden till urklipp.
 
 Läser en funktion en lokal, manuellt underhållen prognosmapp skrivs en rad om att innehållet är en ögonblicksbild och kan vara inaktuellt. Den raden går att stänga av, se `rdverktyg` ovan. Diagramfunktionerna i [`rddiagramkatalog`](#rddiagramkatalog) använder `rdhamtadata` för sin data.
 
